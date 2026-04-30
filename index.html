@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>カウントダウン — Countdown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;800&family=Bodoni+Moda:ital,wght@0,400;0,700;0,900;1,700&family=Archivo:wght@400;700;900&family=Archivo+Black&family=Noto+Serif+JP:wght@400;700;900&family=Zen+Kaku+Gothic+Antique:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#efe7d6;        /* aged cream */
+    --paper-2:#e6dcc3;
+    --ink:#1a1613;          /* warm black */
+    --red:#d6322a;          /* vermillion */
+    --red-deep:#a8201a;
+    --blue:#1d3a8a;         /* magazine blue accent */
+    --mute:#7a6f5c;
+    --rule:rgba(26,22,19,.85);
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  html,body{background:var(--paper);color:var(--ink);font-family:"Shippori Mincho","Noto Serif JP",serif;}
+
+  /* Paper texture: layered halftone + grain via gradients (no images) */
+  body{
+    min-height:100vh;
+    background-color:var(--paper);
+    background-image:
+      radial-gradient(rgba(26,22,19,.06) 1px, transparent 1.4px),
+      radial-gradient(rgba(26,22,19,.05) 1px, transparent 1.2px),
+      radial-gradient(circle at 20% 10%, rgba(214,50,42,.06), transparent 50%),
+      radial-gradient(circle at 85% 90%, rgba(29,58,138,.05), transparent 55%),
+      linear-gradient(180deg, var(--paper), var(--paper-2));
+    background-size: 6px 6px, 13px 13px, auto, auto, auto;
+    background-position: 0 0, 3px 4px, 0 0, 0 0, 0 0;
+    overflow-x:hidden;
+  }
+
+  /* ===== Page frame (registration marks + crop marks) ===== */
+  .page{
+    position:relative;
+    min-height:100dvh;
+    padding: clamp(18px, 3.2vw, 44px);
+    padding-top: clamp(70px, 9vw, 110px);
+    padding-bottom: clamp(80px, 9vw, 110px);
+  }
+  .crop{position:fixed;width:18px;height:18px;border:1.5px solid var(--ink);pointer-events:none;z-index:5}
+  .crop.tl{top:14px;left:14px;border-right:none;border-bottom:none}
+  .crop.tr{top:14px;right:14px;border-left:none;border-bottom:none}
+  .crop.bl{bottom:14px;left:14px;border-right:none;border-top:none}
+  .crop.br{bottom:14px;right:14px;border-left:none;border-top:none}
+  .reg{position:fixed;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--ink);pointer-events:none;z-index:5}
+  .reg::before,.reg::after{content:"";position:absolute;background:var(--ink)}
+  .reg::before{left:50%;top:-6px;bottom:-6px;width:1.5px;transform:translateX(-50%)}
+  .reg::after{top:50%;left:-6px;right:-6px;height:1.5px;transform:translateY(-50%)}
+  .reg.t{top:14px;left:50%;transform:translateX(-50%)}
+  .reg.b{bottom:14px;left:50%;transform:translateX(-50%)}
+  @media (max-width:720px){
+    .reg.t,.reg.b{display:none}
+  }
+
+  /* ===== Top masthead ===== */
+  .masthead{
+    display:flex;align-items:flex-end;justify-content:space-between;gap:16px;
+    border-top:2px solid var(--ink);
+    border-bottom:1px solid var(--ink);
+    padding:10px 0 8px;
+    font-family:"Archivo",sans-serif;
+    text-transform:uppercase;
+    letter-spacing:.18em;
+    font-size:11px;
+  }
+  .masthead .left, .masthead .right{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .masthead .center{font-family:"Shippori Mincho",serif;letter-spacing:.6em;font-size:13px}
+  .dot{width:7px;height:7px;background:var(--red);border-radius:50%;display:inline-block;vertical-align:middle;margin-right:8px}
+  .badge-num{
+    font-family:"Bodoni Moda",serif;font-style:italic;font-weight:700;
+    letter-spacing:0;font-size:13px;
+  }
+  @media (max-width:720px){
+    .masthead{flex-direction:column;align-items:flex-start;gap:6px}
+    .masthead .center{align-self:flex-end}
+  }
+
+  /* ===== Layout grid ===== */
+  .stage{
+    display:grid;
+    grid-template-columns: 56px 1fr 56px;
+    gap: clamp(10px,2vw,28px);
+    margin-top: clamp(20px, 4vw, 56px);
+    align-items:stretch;
+  }
+  @media (max-width:880px){
+    .stage{grid-template-columns: 28px 1fr 28px}
+  }
+
+  /* Vertical kanji rails */
+  .rail{
+    writing-mode:vertical-rl;
+    text-orientation:mixed;
+    font-family:"Noto Serif JP","Shippori Mincho",serif;
+    font-weight:700;
+    letter-spacing:.4em;
+    font-size: clamp(11px, 1.1vw, 14px);
+    color:var(--ink);
+    display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+    padding:6px 0;
+  }
+  .rail .stamp{
+    writing-mode:horizontal-tb;
+    width:38px;height:38px;border:1.5px solid var(--red);color:var(--red);
+    display:flex;align-items:center;justify-content:center;
+    font-family:"Noto Serif JP",serif;font-weight:900;font-size:18px;
+    transform:rotate(-6deg);
+    border-radius:3px;
+  }
+  .rail .stamp.sq{border-radius:0;transform:rotate(6deg)}
+  @media (max-width:880px){
+    .rail{font-size:10px;letter-spacing:.3em}
+    .rail .stamp{width:30px;height:30px;font-size:14px}
+  }
+
+  /* ===== Center hero card ===== */
+  .hero{
+    position:relative;
+    border:2px solid var(--ink);
+    background:var(--paper);
+    padding: clamp(18px, 3vw, 36px);
+    box-shadow: 6px 6px 0 var(--ink);
+    overflow:hidden;
+  }
+  /* Inner halftone bleed */
+  .hero::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(circle at 90% 0%, var(--red) 0 18%, transparent 18.5%) 0 0/100% 100% no-repeat,
+      radial-gradient(rgba(0,0,0,.18) 1px, transparent 1.4px) 0 0/8px 8px;
+    mask: radial-gradient(circle at 90% 0%, black 0 22%, transparent 22.5%);
+    -webkit-mask: radial-gradient(circle at 90% 0%, black 0 22%, transparent 22.5%);
+    opacity:.85;
+  }
+  .hero::after{
+    /* corner red blob */
+    content:"";position:absolute;top:-40px;right:-40px;width:170px;height:170px;border-radius:50%;
+    background:var(--red);
+    box-shadow: -3px 3px 0 var(--ink);
+  }
+  .corner-num{
+    position:absolute;top:14px;right:24px;z-index:3;color:var(--paper);
+    font-family:"Bodoni Moda",serif;font-style:italic;font-weight:900;
+    font-size: clamp(34px, 4vw, 54px);line-height:1;
+    text-shadow: 0 1px 0 rgba(0,0,0,.2);
+  }
+  .corner-num small{display:block;font-style:normal;font-family:"Archivo",sans-serif;font-size:10px;letter-spacing:.3em;font-weight:900;margin-top:4px}
+
+  /* Header line in hero */
+  .hero-head{
+    position:relative;z-index:2;
+    display:flex;align-items:center;gap:14px;
+    font-family:"Archivo",sans-serif;font-weight:900;font-size:11px;
+    letter-spacing:.3em;text-transform:uppercase;
+  }
+  .hero-head .pill{
+    background:var(--ink);color:var(--paper);
+    padding:5px 10px;border-radius:2px;letter-spacing:.25em;
+  }
+  .hero-head .ja{font-family:"Noto Serif JP",serif;font-weight:900;letter-spacing:.4em;color:var(--red)}
+
+  /* Title */
+  .title-wrap{
+    position:relative;z-index:2;
+    margin-top: clamp(14px, 2vw, 22px);
+    display:grid;
+    grid-template-columns: 1fr auto;
+    gap:14px;
+    align-items:end;
+    border-bottom:1.5px solid var(--ink);
+    padding-bottom: 10px;
+  }
+  .title{
+    font-family:"Shippori Mincho","Noto Serif JP",serif;
+    font-weight:800;
+    font-size: clamp(28px, 5.4vw, 64px);
+    line-height:.98;
+    letter-spacing:-.01em;
+    margin:0;
+    text-wrap:balance;
+    outline:none;
+    word-break:break-word;
+  }
+  .title[contenteditable="true"]:focus{
+    background: linear-gradient(transparent 60%, rgba(214,50,42,.18) 60%);
+  }
+  .title .accent{color:var(--red);font-style:italic;font-family:"Bodoni Moda",serif}
+  .target-tag{
+    font-family:"Archivo",sans-serif;font-weight:900;text-transform:uppercase;
+    font-size:10px;letter-spacing:.3em;color:var(--ink);
+    text-align:right;white-space:nowrap;
+  }
+  .target-tag b{display:inline-block;font-family:"Bodoni Moda",serif;font-weight:900;font-style:italic;font-size:18px;letter-spacing:0;color:var(--paper);margin-top:4px;padding:2px 8px;background:var(--ink)}
+
+  /* Counter */
+  .counter{
+    position:relative;z-index:2;
+    margin-top: clamp(18px, 3vw, 36px);
+    text-align:center;
+    padding: clamp(12px, 2vw, 24px) 0;
+  }
+  .counter .label-row{
+    display:flex;align-items:center;justify-content:center;gap:18px;
+    font-family:"Archivo",sans-serif;font-weight:900;font-size:11px;letter-spacing:.4em;
+    text-transform:uppercase;color:var(--ink);
+  }
+  .counter .label-row .line{flex:0 0 60px;height:1px;background:var(--ink)}
+  .counter .label-row .ja{font-family:"Noto Serif JP",serif;color:var(--red);letter-spacing:.5em}
+
+  .number{
+    font-family:"Bodoni Moda",serif;
+    font-weight:900;
+    font-size: clamp(72px, 22vw, 280px);
+    line-height:.86;
+    letter-spacing:-.04em;
+    margin: 6px 0 0;
+    font-variant-numeric: tabular-nums;
+    display:flex;align-items:flex-start;justify-content:center;gap:.04em;
+    transition: none;
+    max-width:100%;
+    white-space:nowrap;
+    overflow:hidden;
+  }
+  .number[data-len="4"]{font-size: clamp(64px, 19vw, 260px)}
+  .number[data-len="5"]{font-size: clamp(56px, 17vw, 240px); letter-spacing:-.045em}
+  .number[data-len="6"]{font-size: clamp(48px, 15vw, 220px); letter-spacing:-.05em}
+  .number[data-len="7"]{font-size: clamp(40px, 13vw, 200px); letter-spacing:-.05em}
+  .number[data-len="8"]{font-size: clamp(34px, 11vw, 170px); letter-spacing:-.05em}
+  .number[data-len="9"]{font-size: clamp(30px, 9.5vw, 150px); letter-spacing:-.05em}
+  .number[data-len="10"]{font-size: clamp(26px, 8.5vw, 130px); letter-spacing:-.06em}
+  .number[data-len="11"]{font-size: clamp(22px, 7.5vw, 115px); letter-spacing:-.06em}
+  .number .digit{
+    display:inline-block;
+    position:relative;
+  }
+  .number .digit::after{
+    /* inner white slice for that print-ad cut feel */
+    content:"";position:absolute;left:8%;right:8%;top:46%;height:3px;background:var(--paper);
+    mix-blend-mode:normal;opacity:0;
+  }
+  .number.flash .digit::after{opacity:.55}
+  .unit-label{
+    margin-top: 6px;
+    font-family:"Shippori Mincho",serif;
+    font-weight:600;
+    font-size: clamp(14px, 1.6vw, 20px);
+    letter-spacing:.3em;
+    text-transform:uppercase;
+  }
+  .unit-label .ja{color:var(--red);font-family:"Noto Serif JP",serif;font-weight:900;margin-right:10px;letter-spacing:.4em}
+
+  /* Sub stats row */
+  .substats{
+    position:relative;z-index:2;
+    margin-top: clamp(18px,2.6vw,28px);
+    display:grid;grid-template-columns: repeat(4,1fr);
+    border-top:1.5px solid var(--ink);
+    border-bottom:1.5px solid var(--ink);
+  }
+  .sub{
+    padding: 12px 14px;
+    border-right:1px dashed rgba(26,22,19,.4);
+    display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+    font-family:"Archivo",sans-serif;
+    text-transform:uppercase;
+    font-size:10px;letter-spacing:.28em;font-weight:700;
+  }
+  .sub:last-child{border-right:none}
+  .sub.active{background:var(--ink);color:var(--paper)}
+  .sub .v{
+    font-family:"Bodoni Moda",serif;font-style:italic;font-weight:900;font-size:22px;letter-spacing:0;
+  }
+  .sub.active .v{color:var(--paper)}
+
+  /* Actions */
+  .actions{display:inline-flex;gap:10px;flex-wrap:wrap}
+
+  /* Unit toggle */
+  .toolbar{
+    position:relative;z-index:2;
+    margin-top: clamp(18px, 2.4vw, 26px);
+    display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+  }
+  .units{display:inline-flex;border:1.5px solid var(--ink);border-radius:2px;overflow:hidden;background:var(--paper)}
+  .units button{
+    appearance:none;border:none;background:transparent;color:var(--ink);
+    font-family:"Archivo",sans-serif;font-weight:900;font-size:12px;letter-spacing:.25em;
+    text-transform:uppercase;
+    padding:10px 16px;cursor:pointer;
+    border-right:1px solid var(--ink);
+    display:flex;flex-direction:column;align-items:center;gap:2px;
+    transition:background .15s ease, color .15s ease;
+  }
+  .units button:last-child{border-right:none}
+  .units button .ja{font-family:"Noto Serif JP",serif;font-size:10px;letter-spacing:.3em;color:var(--red)}
+  .units button:hover{background:rgba(214,50,42,.08)}
+  .units button.on{background:var(--ink);color:var(--paper)}
+  .units button.on .ja{color:var(--paper)}
+
+  .editbtn{
+    appearance:none;border:1.5px solid var(--ink);background:var(--paper);
+    color:var(--ink);
+    font-family:"Archivo",sans-serif;font-weight:900;font-size:11px;letter-spacing:.3em;
+    text-transform:uppercase;
+    padding:10px 16px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:10px;
+  }
+  .editbtn:hover{background:var(--ink);color:var(--paper)}
+  .editbtn .ja{font-family:"Noto Serif JP",serif;color:var(--red)}
+  .editbtn:hover .ja{color:var(--paper)}
+
+  /* Footer line */
+  .footnote{
+    margin-top: clamp(22px, 3vw, 36px);
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    border-top:2px solid var(--ink);
+    padding-top:10px;
+    font-family:"Archivo",sans-serif;text-transform:uppercase;
+    font-size:10px;letter-spacing:.3em;flex-wrap:wrap;
+  }
+  .footnote .ja{font-family:"Noto Serif JP",serif;color:var(--red);letter-spacing:.5em}
+  .barcode{display:flex;gap:1.5px;align-items:flex-end;height:22px}
+  .barcode i{display:block;background:var(--ink);width:2px}
+
+  /* ===== Modal editor ===== */
+  .modal-bg{
+    position:fixed;inset:0;background:rgba(26,22,19,.55);z-index:50;
+    display:none;align-items:center;justify-content:center;padding:18px;
+    backdrop-filter: blur(2px);
+  }
+  .modal-bg.show{display:flex}
+  .modal{
+    position:relative;width:min(540px,100%);background:var(--paper);
+    border:2px solid var(--ink);box-shadow:8px 8px 0 var(--ink);
+    padding: clamp(20px,3vw,32px);
+  }
+  .modal h3{
+    margin:0 0 4px;font-family:"Shippori Mincho",serif;font-weight:800;font-size:28px;
+  }
+  .modal .sub-h{
+    font-family:"Archivo",sans-serif;text-transform:uppercase;letter-spacing:.4em;font-size:10px;font-weight:900;
+    color:var(--red);margin-bottom:18px;
+  }
+  .modal label{
+    display:block;font-family:"Archivo",sans-serif;font-weight:900;font-size:10px;letter-spacing:.3em;
+    text-transform:uppercase;margin: 14px 0 6px;
+  }
+  .modal label .ja{color:var(--red);font-family:"Noto Serif JP",serif;margin-right:8px}
+  .modal input[type="text"], .modal input[type="datetime-local"], .modal input[type="date"]{
+    width:100%;border:1.5px solid var(--ink);background:transparent;
+    padding:12px 12px;font-family:"Shippori Mincho",serif;font-size:18px;color:var(--ink);
+    border-radius:2px;
+  }
+  .modal input:focus{outline:2px solid var(--red);outline-offset:1px}
+  .modal .row{display:flex;gap:10px;margin-top:22px;justify-content:flex-end;flex-wrap:wrap}
+  .modal .btn{
+    appearance:none;border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);
+    padding:11px 18px;cursor:pointer;
+    font-family:"Archivo",sans-serif;font-weight:900;font-size:11px;letter-spacing:.3em;text-transform:uppercase;
+  }
+  .modal .btn.primary{background:var(--ink);color:var(--paper)}
+  .modal .btn.primary:hover{background:var(--red);border-color:var(--red)}
+  .modal .btn:hover{background:var(--ink);color:var(--paper)}
+  .modal .close{
+    position:absolute;top:10px;right:14px;background:none;border:none;font-size:22px;cursor:pointer;color:var(--ink);
+  }
+
+  /* Done state */
+  .done-banner{
+    display:none;position:relative;z-index:2;margin-top:14px;text-align:center;
+    font-family:"Bodoni Moda",serif;font-style:italic;font-weight:900;font-size:clamp(20px,2.5vw,32px);
+    color:var(--red);
+  }
+  .done .number{color:var(--red)}
+  .done .done-banner{display:block}
+
+  /* tick animation */
+  @keyframes tick{
+    0%{transform: translateY(0)}
+    50%{transform: translateY(-2px)}
+    100%{transform: translateY(0)}
+  }
+  .number.tick{animation: tick .25s ease}
+
+  /* small screens */
+  @media (max-width:560px){
+    .substats{grid-template-columns: repeat(2, 1fr)}
+    .sub{border-bottom:1px dashed rgba(26,22,19,.4)}
+    .sub:nth-child(2n){border-right:none}
+    .sub:nth-last-child(-n+2){border-bottom:none}
+    .sub{padding:10px 8px;font-size:9px;letter-spacing:.18em}
+    .sub .v{font-size:18px}
+    .units button{padding:9px 10px;font-size:10px;letter-spacing:.18em}
+    .corner-num{font-size:32px;top:10px;right:16px}
+    .hero::after{width:120px;height:120px;top:-30px;right:-30px}
+    .title-wrap{grid-template-columns:1fr;align-items:start}
+    .target-tag{text-align:left}
+  }
+</style>
+</head>
+<body>
+
+<!-- Crop & registration marks (print decoration) -->
+<div class="crop tl"></div><div class="crop tr"></div><div class="crop bl"></div><div class="crop br"></div>
+<div class="reg t"></div><div class="reg b"></div>
+
+<div class="page">
+
+  <!-- Masthead -->
+  <header class="masthead">
+    <div class="left">
+      <span><span class="dot"></span>Vol. <span class="badge-num">04</span> / Issue <span class="badge-num">26</span></span>
+      <span>Tokyo · Osaka · Kyoto</span>
+    </div>
+    <div class="center">時 ・ 間 ・ 計</div>
+    <div class="right">
+      <span>Press Run No. 0001</span>
+      <span id="now-stamp">—</span>
+    </div>
+  </header>
+
+  <!-- Stage -->
+  <main class="stage">
+    <aside class="rail" aria-hidden="true">
+      <div>残り時間 — REMAINING TIME</div>
+      <div class="stamp">秒</div>
+    </aside>
+
+    <section class="hero" id="hero">
+      <div class="corner-num">
+        <span id="corner-month">04</span>
+        <small>月 / MO</small>
+      </div>
+
+      <div class="hero-head">
+        <span class="pill">Countdown №<span id="kicker-no">001</span></span>
+        <span class="ja">秒読み</span>
+        <span style="opacity:.55">— a temporal broadcast</span>
+      </div>
+
+      <div class="title-wrap">
+        <h1 class="title" id="title" contenteditable="true" spellcheck="false">Until the <span class="accent">Summer</span> Begins.</h1>
+        <div class="target-tag">
+          Target Date
+          <b id="target-pretty">—</b>
+        </div>
+      </div>
+
+      <div class="counter" id="counter">
+        <div class="label-row">
+          <span class="line"></span>
+          <span class="ja" id="unit-ja">日</span>
+          <span id="unit-en">DAYS REMAINING</span>
+          <span class="line"></span>
+        </div>
+        <div class="number" id="number" aria-live="polite">0</div>
+        <div class="unit-label">
+          <span class="ja" id="unit-ja-2">日</span>
+          <span id="unit-en-2">DAYS</span>
+        </div>
+        <div class="done-banner">— ARRIVED · 到着 —</div>
+      </div>
+
+      <div class="substats">
+        <div class="sub" data-unit="days"><span>Days · 日</span><span class="v" id="s-days">0</span></div>
+        <div class="sub" data-unit="hours"><span>Hours · 時</span><span class="v" id="s-hours">0</span></div>
+        <div class="sub" data-unit="minutes"><span>Min · 分</span><span class="v" id="s-min">0</span></div>
+        <div class="sub" data-unit="seconds"><span>Sec · 秒</span><span class="v" id="s-sec">0</span></div>
+      </div>
+
+      <div class="toolbar">
+        <div class="units" role="tablist" aria-label="Counting unit">
+          <button data-u="days" class="on"><span>Days</span><span class="ja">日</span></button>
+          <button data-u="hours"><span>Hours</span><span class="ja">時</span></button>
+          <button data-u="minutes"><span>Minutes</span><span class="ja">分</span></button>
+          <button data-u="seconds"><span>Seconds</span><span class="ja">秒</span></button>
+        </div>
+        <div class="actions">
+          <button class="editbtn" id="openEdit">
+            <span class="ja">編集</span>
+            <span>Edit Target</span>
+          </button>
+          <button class="editbtn" id="copyLink" title="Copy a shareable link with your title and date baked in">
+            <span class="ja">共有</span>
+            <span id="copyLinkText">Copy Link</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="rail" aria-hidden="true">
+      <div class="stamp sq">時</div>
+      <div>カウント・ダウン CHRONOMETER</div>
+    </aside>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footnote">
+    <span class="ja">印刷見本 ・ FOR DISPLAY ONLY</span>
+    <span>© CHRONO PRESS / Edition MMXXVI</span>
+    <span class="barcode" aria-hidden="true"></span>
+  </footer>
+</div>
+
+<!-- Edit modal -->
+<div class="modal-bg" id="modalBg" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="modal">
+    <button class="close" aria-label="Close" id="closeEdit">×</button>
+    <h3 id="modal-title">Set the Target</h3>
+    <div class="sub-h">編集 · EDIT COUNTDOWN</div>
+
+    <label for="ti"><span class="ja">題</span>Title</label>
+    <input id="ti" type="text" placeholder="What are you counting down to?" />
+
+    <label for="dt"><span class="ja">日時</span>Target date &amp; time</label>
+    <input id="dt" type="datetime-local" />
+
+    <div class="row">
+      <button class="btn" id="cancelEdit">Cancel</button>
+      <button class="btn primary" id="saveEdit">Save · 保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const STORAGE_KEY = 'jp-countdown-v1';
+
+  // ---- Default state (gets rewritten when the user clicks Save Copy) ----
+  const BAKED_DEFAULTS = /*COUNTDOWN-DATA-BEGIN*/{
+    "title": "Until the {Summer} Begins.",
+    "target": "",
+    "unit": "days"
+  }/*COUNTDOWN-DATA-END*/;
+
+  const fallbackTarget = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    d.setHours(9,0,0,0);
+    return d.toISOString();
+  })();
+
+  // Read URL hash params: #title=...&date=2026-07-01T09:00&unit=days
+  function loadHash(){
+    const out = {};
+    const h = (location.hash || '').replace(/^#/, '');
+    if(!h) return out;
+    h.split('&').forEach(pair => {
+      const [k, ...rest] = pair.split('=');
+      if(!k) return;
+      const v = decodeURIComponent(rest.join('=').replace(/\+/g, ' '));
+      if(k === 'title') out.title = v;
+      else if(k === 'date'){
+        const d = new Date(v);
+        if(!isNaN(d)) out.target = d.toISOString();
+      }
+      else if(k === 'unit' && ['days','hours','minutes'].includes(v)) out.unit = v;
+    });
+    return out;
+  }
+
+  // Priority: URL hash (shareable) > localStorage (live edits) > baked-in > fallback
+  const fromHash = loadHash();
+  const stored = loadState();
+  const state = {
+    title:  fromHash.title  || stored.title  || BAKED_DEFAULTS.title,
+    target: fromHash.target || stored.target || BAKED_DEFAULTS.target || fallbackTarget,
+    unit:   fromHash.unit   || stored.unit   || BAKED_DEFAULTS.unit   || 'days',
+  };
+
+  function loadState(){
+    try{ return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
+    catch(e){ return {}; }
+  }
+  function saveState(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+    // Also reflect into the URL hash so the user can copy the address bar
+    try{
+      const titleStr = state.title || '';
+      const d = new Date(state.target);
+      const pad = (n)=>String(n).padStart(2,'0');
+      const dateStr = isNaN(d) ? '' :
+        `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      const params = `title=${encodeURIComponent(titleStr)}&date=${encodeURIComponent(dateStr)}&unit=${encodeURIComponent(state.unit)}`;
+      history.replaceState(null, '', '#' + params);
+    }catch(e){}
+  }
+
+  // React to hash changes (e.g. user pastes a new share link)
+  window.addEventListener('hashchange', () => {
+    const h = loadHash();
+    if(h.title)  state.title  = h.title;
+    if(h.target) state.target = h.target;
+    if(h.unit)   state.unit   = h.unit;
+    setTitleHtml(state.title);
+    lastRendered = null;
+    render();
+  });
+
+  // ---- Helpers ----
+  const $ = (sel) => document.querySelector(sel);
+  const titleEl = $('#title');
+  const numberEl = $('#number');
+  const unitJa = $('#unit-ja');
+  const unitJa2 = $('#unit-ja-2');
+  const unitEn = $('#unit-en');
+  const unitEn2 = $('#unit-en-2');
+  const targetPretty = $('#target-pretty');
+  const sDays = $('#s-days'), sHours = $('#s-hours'), sMin = $('#s-min'), sSec = $('#s-sec');
+  const cornerMonth = $('#corner-month');
+  const nowStamp = $('#now-stamp');
+  const heroEl = $('#hero');
+
+  const UNIT_META = {
+    days:    { ja:'日', en:'DAYS',     enFull:'DAYS REMAINING'    },
+    hours:   { ja:'時', en:'HOURS',    enFull:'HOURS REMAINING'   },
+    minutes: { ja:'分', en:'MINUTES',  enFull:'MINUTES REMAINING' },
+    seconds: { ja:'秒', en:'SECONDS',  enFull:'SECONDS REMAINING' },
+  };
+
+  // ---- Title rendering: text with optional {accent} ----
+  function setTitleHtml(text){
+    // sanitize, then replace {x} with accent span
+    const safe = (text || '').replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+    const html = safe.replace(/\{([^}]+)\}/g, '<span class="accent">$1</span>');
+    titleEl.innerHTML = html || 'Untitled.';
+  }
+  function readTitleText(){
+    // convert .accent spans back to {x}
+    let out = '';
+    titleEl.childNodes.forEach(n => {
+      if(n.nodeType === 3) out += n.textContent;
+      else if(n.nodeType === 1){
+        if(n.classList.contains('accent')) out += '{' + n.textContent + '}';
+        else out += n.textContent;
+      }
+    });
+    return out.trim();
+  }
+
+  // ---- Pretty target ----
+  function formatTarget(iso){
+    const d = new Date(iso);
+    if(isNaN(d)) return '—';
+    const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    const hh = String(d.getHours()).padStart(2,'0');
+    const mm = String(d.getMinutes()).padStart(2,'0');
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()} · ${hh}:${mm}`;
+  }
+  function monthCorner(iso){
+    const d = new Date(iso);
+    if(isNaN(d)) return '—';
+    return String(d.getMonth()+1).padStart(2,'0');
+  }
+
+  // ---- Counter computation ----
+  function computeRemaining(){
+    const now = Date.now();
+    const t = new Date(state.target).getTime();
+    const diff = t - now;
+    const sign = diff < 0 ? -1 : 1;
+    const abs = Math.abs(diff);
+    const days = Math.floor(abs/86400000);
+    const hours = Math.floor(abs/3600000);
+    const minutes = Math.floor(abs/60000);
+    const seconds = Math.floor(abs/1000);
+    return {diff, sign, days, hours, minutes, seconds, abs};
+  }
+
+  function fmtNumber(n){
+    return n.toLocaleString('en-US');
+  }
+
+  // ---- Render ----
+  let lastRendered = null;
+
+  // Shrink the number to always fit its container width
+  function fitNumber(){
+    const parent = numberEl.parentElement;
+    if(!parent) return;
+    const maxW = parent.clientWidth - 4;
+    // Reset any inline scale before measuring
+    numberEl.style.fontSize = '';
+    let cs = window.getComputedStyle(numberEl);
+    let cur = parseFloat(cs.fontSize) || 100;
+    // Measure
+    let tries = 0;
+    while(numberEl.scrollWidth > maxW && cur > 14 && tries < 24){
+      cur = cur * (maxW / Math.max(numberEl.scrollWidth, 1)) * 0.98;
+      numberEl.style.fontSize = cur + 'px';
+      tries++;
+    }
+  }
+  window.addEventListener('resize', () => { fitNumber(); });
+
+  function render(){
+    const r = computeRemaining();
+    const meta = UNIT_META[state.unit];
+    unitJa.textContent = meta.ja;
+    unitJa2.textContent = meta.ja;
+    unitEn.textContent = meta.enFull;
+    unitEn2.textContent = meta.en;
+
+    // active sub
+    document.querySelectorAll('.sub').forEach(el => {
+      el.classList.toggle('active', el.dataset.unit === state.unit);
+    });
+    // active button
+    document.querySelectorAll('.units button').forEach(b => {
+      b.classList.toggle('on', b.dataset.u === state.unit);
+    });
+
+    let val = r[state.unit];
+    if(r.diff <= 0){
+      heroEl.classList.add('done');
+      val = 0;
+    } else {
+      heroEl.classList.remove('done');
+    }
+
+    const display = fmtNumber(val);
+    if(display !== lastRendered){
+      const newLen = Math.min(display.replace(/[^0-9]/g,'').length, 11);
+      const lenChanged = numberEl.getAttribute('data-len') !== String(newLen);
+      numberEl.textContent = display;
+      numberEl.setAttribute('data-len', String(newLen));
+      numberEl.classList.remove('tick');
+      // force reflow then re-add
+      void numberEl.offsetWidth;
+      numberEl.classList.add('tick');
+      // Only re-fit when digit count changes (or first render) — avoids feedback loop
+      if(lenChanged || lastRendered === null){
+        fitNumber();
+      }
+      lastRendered = display;
+    }
+
+    sDays.textContent = fmtNumber(r.days);
+    sHours.textContent = fmtNumber(r.hours);
+    sMin.textContent = fmtNumber(r.minutes);
+    sSec.textContent = fmtNumber(r.seconds);
+
+    targetPretty.textContent = formatTarget(state.target);
+    cornerMonth.textContent = monthCorner(state.target);
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2,'0');
+    const mm = String(now.getMinutes()).padStart(2,'0');
+    const ss = String(now.getSeconds()).padStart(2,'0');
+    nowStamp.textContent = `T ${hh}:${mm}:${ss}`;
+  }
+
+  // ---- Title editing ----
+  titleEl.addEventListener('blur', () => {
+    state.title = readTitleText();
+    saveState();
+  });
+  titleEl.addEventListener('keydown', (e) => {
+    if(e.key === 'Enter'){ e.preventDefault(); titleEl.blur(); }
+  });
+
+  // ---- Unit toggle ----
+  document.querySelectorAll('.units button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.unit = btn.dataset.u;
+      saveState();
+      lastRendered = null;
+      render();
+    });
+  });
+  // Click sub stat to switch
+  document.querySelectorAll('.sub').forEach(el => {
+    el.addEventListener('click', () => {
+      state.unit = el.dataset.unit;
+      saveState();
+      lastRendered = null;
+      render();
+    });
+  });
+
+  // ---- Modal editor ----
+  const modalBg = $('#modalBg');
+  const ti = $('#ti');
+  const dt = $('#dt');
+
+  function toLocalInputValue(iso){
+    const d = new Date(iso);
+    if(isNaN(d)) return '';
+    const pad = (n)=>String(n).padStart(2,'0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function openModal(){
+    ti.value = state.title.replace(/\{([^}]+)\}/g, '$1');
+    dt.value = toLocalInputValue(state.target);
+    modalBg.classList.add('show');
+    setTimeout(()=>ti.focus(), 50);
+  }
+  function closeModal(){ modalBg.classList.remove('show'); }
+  // ---- Save Copy: download a new HTML with current title/date baked in ----
+  $('#openEdit').addEventListener('click', openModal);
+  $('#copyLink').addEventListener('click', async () => {
+    // Make sure URL is current
+    saveState();
+    const url = location.href;
+    const btnText = document.getElementById('copyLinkText');
+    const original = btnText.textContent;
+    try{
+      await navigator.clipboard.writeText(url);
+      btnText.textContent = 'Copied! ✓';
+    }catch(e){
+      // Fallback: select an off-screen input
+      const ta = document.createElement('textarea');
+      ta.value = url; ta.style.position='fixed'; ta.style.left='-9999px';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); btnText.textContent = 'Copied! ✓'; }
+      catch(_){ btnText.textContent = 'Copy failed'; }
+      document.body.removeChild(ta);
+    }
+    setTimeout(() => { btnText.textContent = original; }, 1800);
+  });
+  $('#closeEdit').addEventListener('click', closeModal);
+  $('#cancelEdit').addEventListener('click', closeModal);
+  modalBg.addEventListener('click', (e) => { if(e.target === modalBg) closeModal(); });
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape') closeModal(); });
+
+  $('#saveEdit').addEventListener('click', () => {
+    const newTitle = (ti.value || '').trim();
+    if(newTitle){
+      // Wrap last word in {} as accent for some print-ad flair, only if user didn't include {}
+      let formatted = newTitle;
+      if(!/\{.+\}/.test(formatted)){
+        const parts = formatted.split(/\s+/);
+        if(parts.length >= 2){
+          const i = parts.length - 1;
+          parts[i] = '{' + parts[i].replace(/[.!?]+$/, '') + '}' + (formatted.match(/[.!?]+$/)?.[0] || '');
+          formatted = parts.join(' ');
+        }
+      }
+      state.title = formatted;
+      setTitleHtml(state.title);
+    }
+    if(dt.value){
+      const d = new Date(dt.value);
+      if(!isNaN(d)) state.target = d.toISOString();
+    }
+    saveState();
+    lastRendered = null;
+    render();
+    closeModal();
+  });
+
+  // ---- Init ----
+  setTitleHtml(state.title);
+
+  // Build barcode
+  const barcode = document.querySelector('.barcode');
+  if(barcode){
+    let html = '';
+    for(let i=0;i<28;i++){
+      const w = (Math.random() < .25) ? 3 : (Math.random() < .5 ? 2 : 1);
+      const h = 12 + Math.floor(Math.random()*10);
+      html += `<i style="width:${w}px;height:${h}px"></i>`;
+    }
+    barcode.innerHTML = html;
+  }
+
+  render();
+  setInterval(render, 1000);
+})();
+</script>
+</body>
+</html>
